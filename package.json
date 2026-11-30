@@ -1,0 +1,27 @@
+{
+	"name": "log-viewer",
+	"version": "1.0.0",
+	"description": "Standalone HTML log viewer for LlamaLab Automate flows",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"format": "prettier --write \"src/**/*.{html,scss,ts}\" build.mjs package.json .prettierrc",
+		"format:check": "prettier --check \"src/**/*.{html,scss,ts}\" build.mjs package.json .prettierrc",
+		"typecheck": "tsc --noEmit",
+		"build": "npm run format && npm run typecheck && node build.mjs",
+		"watch": "node --watch build.mjs"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "ISC",
+	"devDependencies": {
+		"esbuild": "^0.28.2",
+		"prettier": "^3.10.1",
+		"sass": "^1.108.2",
+		"typescript": "^7.0.2"
+	},
+	"allowScripts": {
+		"esbuild@0.28.2": true,
+		"@parcel/watcher@2.6.0": true
+	}
+}

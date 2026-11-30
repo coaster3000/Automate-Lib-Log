@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+		/>
+		<title>Automate Flow Log Viewer</title>
+		<link rel="stylesheet" href="./styles.css" />
+	</head>
+	<body>
+		<header>
+			<div class="row top-row">
+				<div class="title-wrap">
+					<span class="mode-pill mode-main" id="modeBadge">MAIN</span>
+					<h1 id="docTitle">Flow Logs</h1>
+					<span class="badge-count" id="countBadge">0</span>
+				</div>
+				<div class="row">
+					<button id="btnReload" title="Re-fetch log from localhost">
+						Reload
+					</button>
+					<button id="btnWrap" title="Toggle line wrap">Wrap</button>
+					<button class="primary" id="btnClose" title="Close Web Dialog">
+						Done
+					</button>
+				</div>
+			</div>
+
+			<!-- Shown only when type=backup so you can switch backup filenames on the fly -->
+			<div class="row" id="backupBar">
+				<input
+					type="text"
+					id="backupFileInput"
+					placeholder="Backup filename (e.g. flow-395.log)"
+				/>
+				<button id="btnLoadBackup">Load</button>
+			</div>
+
+			<div class="row">
+				<input
+					type="search"
+					id="searchInput"
+					placeholder="Search messages, blocks, fibers, JSON..."
+				/>
+			</div>
+
+			<div class="controls-grid">
+				<select id="groupSelect" title="Group Messages">
+					<option value="none">Group: None</option>
+					<option value="repeat">Group: Repeats</option>
+					<option value="fiber">Group: Fiber</option>
+					<option value="type">Group: Type</option>
+				</select>
+
+				<select id="levelSelect" title="Max Log Level">
+					<option value="99">Level: All</option>
+					<option value="0">Level: L00</option>
+					<option value="1">Level: ≤ L01</option>
+					<option value="3">Level: ≤ L03</option>
+					<option value="5">Level: ≤ L05</option>
+					<option value="10">Level: ≤ L10</option>
+				</select>
+
+				<select id="fiberSelect" title="Filter by Fiber">
+					<option value="">Fiber: All</option>
+				</select>
+			</div>
+
+			<div class="filter-pills" id="typePills">
+				<div class="pill active" data-type="D">
+					DEBUG <span class="cnt">0</span>
+				</div>
+				<div class="pill active" data-type="I">
+					INFO <span class="cnt">0</span>
+				</div>
+				<div class="pill active" data-type="W">
+					WARN <span class="cnt">0</span>
+				</div>
+				<div class="pill active" data-type="F">
+					FAIL <span class="cnt">0</span>
+				</div>
+				<div class="pill active" data-type="U">
+					USER <span class="cnt">0</span>
+				</div>
+			</div>
+		</header>
+
+		<div id="statusBanner"></div>
+		<main id="logContainer"></main>
+
+		<script type="module" src="./app.js"></script>
+	</body>
+</html>
