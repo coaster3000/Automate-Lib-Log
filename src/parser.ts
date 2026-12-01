@@ -43,11 +43,17 @@ export function parseLogText(rawText: string): LogEntry[] {
 	const stripZeroWidth = (str: string): string =>
 		str.replace(/[\u200B-\u200D\uFEFF\u2060]/g, '');
 
+	// Standard Automate:  MM-DD HH:mm:ss.SSS T fiber@block: message
+	// Custom Lib Log:     MM-DD HH:mm:ss.SSS T fiber@block L03: message
 	const fullHeaderRe =
-		/^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([DIWFU])\s+([^\s@]+)(?:@(\d+))?\s+L(\d+):\s?(.*)$/;
+		/^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([DIWFU])\s+([^\s@:]+)(?:@(\d+))?(?:\s+L(\d+))?:\s?(.*)$/;
+
+	// Handles hidden timestamp/fiber/block variants (e.g. "I L03: msg" or "I 42@10: msg")
 	const flexHeaderRe =
-		/^(?:(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+)?([DIWFU])\s+(?:([^\s@]+)(?:@(\d+))?\s+)?L(\d+):\s?(.*)$/;
-	const contLineRe = /^\s{2,}([DIWFU])\s+L(\d+):\s?(.*)$/;
+		/^(?:(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+)?([DIWFU])\s+(?:([^\s@:]+)(?:@(\d+))?\s*)?(?:L(\d+))?:\s?(.*)$/;
+
+	// Indented multiline continuations from custom library (e.g. "  I L03: line 2" or "  I: line 2")
+	const contLineRe = /^\s{2,}([DIWFU])(?:\s+L(\d+))?:\s?(.*)$/;
 
 	let current: RawEntry | null = null;
 
@@ -59,28 +65,30 @@ export function parseLogText(rawText: string): LogEntry[] {
 		let m: RegExpMatchArray | null;
 
 		if ((m = line.match(fullHeaderRe))) {
+			const hasLevel = m[5] !== undefined;
 			current = {
 				id: entries.length,
 				timestamp: m[1],
 				type: m[2] as LogType,
 				fiber: m[3],
 				block: m[4] || '',
-				level: parseInt(m[5], 10),
-				levelStr: 'L' + m[5],
+				level: hasLevel ? parseInt(m[5], 10) : 0,
+				levelStr: hasLevel ? 'L' + m[5] : '',
 				lines: [m[6]],
 			};
 			entries.push(current);
 		} else if ((m = line.match(contLineRe)) && current) {
 			current.lines.push(m[3]);
 		} else if ((m = line.match(flexHeaderRe))) {
+			const hasLevel = m[5] !== undefined;
 			current = {
 				id: entries.length,
 				timestamp: m[1] || '',
 				type: m[2] as LogType,
 				fiber: m[3] || '',
 				block: m[4] || '',
-				level: parseInt(m[5], 10),
-				levelStr: 'L' + m[5],
+				level: hasLevel ? parseInt(m[5], 10) : 0,
+				levelStr: hasLevel ? 'L' + m[5] : '',
 				lines: [m[6]],
 			};
 			entries.push(current);
@@ -94,7 +102,7 @@ export function parseLogText(rawText: string): LogEntry[] {
 				fiber: '',
 				block: '',
 				level: 0,
-				levelStr: 'L00',
+				levelStr: '',
 				lines: [line],
 			};
 			entries.push(current);

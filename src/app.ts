@@ -5,8 +5,6 @@ import {
 	type LogType,
 } from './parser.js';
 
-const DEFAULT_PORT = 8080;
-
 type GroupMode = 'none' | 'repeat' | 'fiber' | 'type';
 type SourceMode = 'main' | 'backup';
 
@@ -19,10 +17,16 @@ interface ViewerState {
 	groupBy: GroupMode;
 	wrap: boolean;
 	isLoading: boolean;
-	port: number;
 	logType: SourceMode;
 	flowId: string;
 	fileName: string;
+}
+
+class NetworkError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'NetworkError';
+	}
 }
 
 const state: ViewerState = {
@@ -34,7 +38,6 @@ const state: ViewerState = {
 	groupBy: 'none',
 	wrap: true,
 	isLoading: false,
-	port: DEFAULT_PORT,
 	logType: 'main',
 	flowId: '',
 	fileName: '',
@@ -56,6 +59,9 @@ const elLevelSelect = document.getElementById(
 ) as HTMLSelectElement;
 const elDocTitle = document.getElementById('docTitle') as HTMLElement;
 
+const sleep = (ms: number): Promise<void> =>
+	new Promise((resolve) => setTimeout(resolve, ms));
+
 function setStatus(msg: string | null): void {
 	if (!msg) {
 		elStatus.style.display = 'none';
@@ -76,15 +82,50 @@ function highlightText(text: string, query: string): string {
 	return safe.replace(new RegExp(`(${escapedQ})`, 'gi'), '<mark>$1</mark>');
 }
 
+function httpGetText(url: string): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open('GET', url, true);
+		xhr.setRequestHeader('Cache-Control', 'no-cache');
+
+		xhr.onload = () => {
+			if (
+				(xhr.status >= 200 && xhr.status < 300) ||
+				(xhr.status === 0 && xhr.responseText)
+			) {
+				resolve(xhr.responseText);
+			} else {
+				reject(new Error(`HTTP ${xhr.status} ${xhr.statusText || 'Error'}`));
+			}
+		};
+
+		xhr.onerror = () => {
+			reject(
+				new NetworkError(
+					`XHR network error (readyState=${xhr.readyState}, status=${xhr.status}, origin=${window.location.origin})`
+				)
+			);
+		};
+
+		xhr.ontimeout = () => {
+			reject(new NetworkError('XHR request timed out'));
+		};
+
+		xhr.send();
+	});
+}
+
 function loadRawLog(rawText: string): void {
 	state.entries = parseLogText(rawText);
 
 	const counts: Record<LogType, number> = { D: 0, I: 0, W: 0, F: 0, U: 0 };
 	const fibers = new Set<string>();
+	const levels = new Map<number, string>();
 
 	state.entries.forEach((e) => {
 		counts[e.type]++;
 		if (e.fiber) fibers.add(e.fiber);
+		if (e.levelStr) levels.set(e.level, e.levelStr);
 	});
 
 	document.querySelectorAll<HTMLElement>('#typePills .pill').forEach((pill) => {
@@ -95,6 +136,7 @@ function loadRawLog(rawText: string): void {
 		}
 	});
 
+	// Populate Fiber dropdown dynamically
 	const prevFiber = elFiberSelect.value;
 	elFiberSelect.innerHTML = '<option value="">Fiber: All</option>';
 	Array.from(fibers)
@@ -105,7 +147,35 @@ function loadRawLog(rawText: string): void {
 			opt.textContent = `Fiber: ${f}`;
 			elFiberSelect.appendChild(opt);
 		});
-	if (fibers.has(prevFiber)) elFiberSelect.value = prevFiber;
+	elFiberSelect.value = fibers.has(prevFiber) ? prevFiber : '';
+	state.fiber = elFiberSelect.value;
+
+	// Populate Level dropdown dynamically
+	const prevLevel = state.maxLevel;
+	elLevelSelect.innerHTML = '<option value="99">Level: All</option>';
+
+	if (levels.size === 0) {
+		elLevelSelect.disabled = true;
+		state.maxLevel = 99;
+	} else {
+		elLevelSelect.disabled = false;
+		Array.from(levels.entries())
+			.sort((a, b) => a[0] - b[0])
+			.forEach(([lvlNum, lvlLabel]) => {
+				const opt = document.createElement('option');
+				opt.value = String(lvlNum);
+				opt.textContent =
+					lvlNum === 0 ? `Level: ${lvlLabel}` : `Level: ≤ ${lvlLabel}`;
+				elLevelSelect.appendChild(opt);
+			});
+
+		if (prevLevel !== 99 && levels.has(prevLevel)) {
+			elLevelSelect.value = String(prevLevel);
+		} else {
+			elLevelSelect.value = '99';
+			state.maxLevel = 99;
+		}
+	}
 
 	render();
 }
@@ -130,23 +200,19 @@ function createLogCard(e: LogEntry, repeats: LogEntry[] = []): HTMLDivElement {
 		meta.appendChild(ts);
 	}
 
-	const lvl = document.createElement('span');
-	lvl.className = 'meta-chip';
-	lvl.textContent = e.levelStr;
-	lvl.title = 'Filter ≤ this level';
-	lvl.onclick = () => {
-		elLevelSelect.value = String(e.level);
-		if (elLevelSelect.value !== String(e.level)) {
-			const opt = document.createElement('option');
-			opt.value = String(e.level);
-			opt.textContent = `Level: ≤ ${e.levelStr}`;
-			elLevelSelect.appendChild(opt);
-			elLevelSelect.value = String(e.level);
-		}
-		state.maxLevel = e.level;
-		render();
-	};
-	meta.appendChild(lvl);
+	if (e.levelStr) {
+		const lvl = document.createElement('span');
+		lvl.className = 'meta-chip';
+		lvl.textContent = e.levelStr;
+		lvl.title = 'Tap to toggle filter ≤ this level';
+		lvl.onclick = () => {
+			const nextVal = state.maxLevel === e.level ? 99 : e.level;
+			elLevelSelect.value = String(nextVal);
+			state.maxLevel = nextVal;
+			render();
+		};
+		meta.appendChild(lvl);
+	}
 
 	if (e.fiber) {
 		const fb = document.createElement('span');
@@ -220,19 +286,19 @@ function render(): void {
 	elCountBadge.textContent = `${filtered.length} / ${state.entries.length}`;
 
 	if (state.isLoading) {
-		elContainer.innerHTML = `<div class="empty-state">Fetching log from localhost...</div>`;
+		elContainer.innerHTML = `<div class="empty-state">Fetching log from server...</div>`;
 		return;
 	}
 
 	if (state.entries.length === 0) {
 		elContainer.innerHTML = `
-      <div class="empty-state">
-        <div>No log entries loaded.</div>
-        <button class="primary" id="btnRetry">Retry Request</button>
-      </div>`;
+			<div class="empty-state">
+				<div>No log entries loaded.</div>
+				<button class="primary" id="btnRetry">Retry Request</button>
+			</div>`;
 		document
 			.getElementById('btnRetry')
-			?.addEventListener('click', fetchFromLocalhost);
+			?.addEventListener('click', () => fetchLog(0));
 		return;
 	}
 
@@ -353,7 +419,6 @@ function parseInitParams(): void {
 	const params = new URLSearchParams(
 		window.location.search || window.location.hash.replace(/^#/, '?')
 	);
-	state.port = parseInt(params.get('port') || '', 10) || DEFAULT_PORT;
 
 	const rawType = (
 		params.get('type') ||
@@ -389,7 +454,7 @@ function updateHeaderForMode(): void {
 	}
 }
 
-async function fetchFromLocalhost(): Promise<void> {
+async function fetchLog(initialDelayMs = 250): Promise<void> {
 	updateHeaderForMode();
 
 	if (!state.flowId) {
@@ -404,7 +469,7 @@ async function fetchFromLocalhost(): Promise<void> {
 		return;
 	}
 
-	const basePath = `http://localhost:${state.port}/logs/${encodeURIComponent(state.logType)}/${encodeURIComponent(state.flowId)}`;
+	const basePath = `/logs/${encodeURIComponent(state.logType)}/${encodeURIComponent(state.flowId)}`;
 	const url =
 		state.logType === 'backup'
 			? `${basePath}/${encodeURIComponent(state.fileName)}`
@@ -414,24 +479,37 @@ async function fetchFromLocalhost(): Promise<void> {
 	setStatus(null);
 	render();
 
-	try {
-		const res = await fetch(url, {
-			method: 'GET',
-			cache: 'no-store',
-		});
+	if (initialDelayMs > 0) {
+		await sleep(initialDelayMs);
+	}
 
-		if (!res.ok) {
-			throw new Error(`HTTP ${res.status} ${res.statusText}`);
+	const retryDelays = [200, 400, 800, 1200];
+
+	for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+		try {
+			const text = await httpGetText(url);
+			state.isLoading = false;
+			setStatus(null);
+			loadRawLog(text);
+			return;
+		} catch (err) {
+			const isNetworkErr = err instanceof NetworkError;
+			const hasMoreRetries = attempt < retryDelays.length;
+
+			if (isNetworkErr && hasMoreRetries) {
+				setStatus(
+					`Waiting for server... (retry ${attempt + 1}/${retryDelays.length})`
+				);
+				await sleep(retryDelays[attempt]);
+				continue;
+			}
+
+			state.isLoading = false;
+			const message = err instanceof Error ? err.message : String(err);
+			setStatus(`Request failed (${url}): ${message}`);
+			render();
+			return;
 		}
-
-		const text = await res.text();
-		state.isLoading = false;
-		loadRawLog(text);
-	} catch (err) {
-		state.isLoading = false;
-		const message = err instanceof Error ? err.message : String(err);
-		setStatus(`Request failed (${url}): ${message}`);
-		render();
 	}
 }
 
@@ -490,7 +568,7 @@ elFiberSelect.addEventListener('change', (e) => {
 
 (document.getElementById('btnReload') as HTMLButtonElement).addEventListener(
 	'click',
-	fetchFromLocalhost
+	() => fetchLog(0)
 );
 
 (
@@ -500,7 +578,7 @@ elFiberSelect.addEventListener('change', (e) => {
 	if (val) {
 		state.fileName = val;
 		elBackupInput.value = val;
-		fetchFromLocalhost();
+		fetchLog(0);
 	}
 });
 
@@ -513,9 +591,9 @@ elBackupInput.addEventListener('keydown', (e) => {
 (document.getElementById('btnClose') as HTMLButtonElement).addEventListener(
 	'click',
 	() => {
-		window.location.href = 'https://automate.local/close?action=done';
+		window.location.href = 'http://localhost/ok';
 	}
 );
 
 parseInitParams();
-fetchFromLocalhost();
+fetchLog();
