@@ -1,0 +1,178 @@
+{
+	"$id": "https://ckrier.com/LibLog-API-Definition.json",
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "LibLog API",
+	"type": "object",
+	"properties": {
+		"action": {
+			"type": "string",
+			"description": "The action is a string that identifies the specific command to be executed. The action string is case-sensitive and must match one of the predefined actions in the API.",
+			"pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,3}$"
+		},
+		"data": {
+			"type": "object",
+			"description": "The data payload for the API command. The data payload is specific to the action being performed and may contain any number of properties. The data payload is optional for some actions, but required for others."
+		},
+		"callback": {
+			"type": "object",
+			"description": "Provides information about the callback to be used for the API command. The callback is optional and may be omitted if not needed.",
+			"properties": {
+				"fiber": { "type": "string" },
+				"flow": { "type": "string" },
+				"label": { "type": "string" }
+			},
+			"required": ["flow"],
+			"additionalProperties": false
+		},
+		"context": {
+			"type": "object",
+			"description": "Provides additional context for the API command. The context is optional and may be omitted if not needed. It is not used for any processing, but may be used for logging or debugging purposes. The context object may contain any number of properties and is not validated against any schema. It is returned as-is in the response to the API command."
+		}
+	},
+	"required": ["action"],
+	"additionalProperties": false,
+	"anyOf": [
+		{
+			"properties": {
+				"action": { "const": "log" },
+				"data": {
+					"type": "object",
+					"properties": {
+						"fiber_uri": { "type": "string" },
+						"flow_id": {
+							"type": "string",
+							"$comment": "Automatically derived from 'fiber_uri'"
+						},
+						"block_id": { "type": "integer" },
+						"message": { "type": "string" },
+						"level": { "type": "integer" },
+						"type": {
+							"type": "string",
+							"enum": ["debug", "user", "info", "warn", "error", "fail"]
+						},
+						"options": {
+							"type": "object",
+							"properties": {
+								"hide.timestamp": { "type": "boolean" },
+								"hide.fiber": { "type": "boolean" },
+								"hide.meta": { "type": "boolean" },
+								"format": {
+									"type": "string",
+									"default": "%metablock% L%level%: %message%",
+									"$comment": "Format uses variables surrounded with % to insert data. The following variables are available: 'timestamp', 'fiber_id', 'block_id', 'level', 'message', 'metablock'. For multiline messages, the message is split apart and inserted seperately using the same format. An alternate format for extra lines may be defined via format.alt property."
+								},
+								"format.alt": {
+									"type": "string",
+									"$comment": "See format comment about variables. This property affects any additional lines supplied in a multi line log command."
+								}
+							},
+							"additionalProperties": false
+						}
+					},
+					"required": ["fiber_uri", "message", "level", "type", "block_id"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["data"]
+		},
+		{
+			"properties": {
+				"action": {
+					"enum": ["config.set", "config.get"]
+				},
+				"data": {
+					"type": "object",
+					"properties": {
+						"fiber_uri": { "type": "string" },
+						"flow_id": {
+							"type": "string",
+							"$comment": "Automatically derived from 'fiber_uri'"
+						},
+						"key": { "type": "string" },
+						"value": { "type": "string" },
+						"scope": {
+							"type": "string",
+							"default": "local",
+							"$comment": "Limited to either local or global, any other value is internal use only."
+						}
+					},
+					"required": ["fiber_uri", "key"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["data"],
+			"allOf": [
+				{
+					"if": {
+						"properties": {
+							"action": { "const": "config.set" }
+						}
+					},
+					"then": {
+						"properties": {
+							"data": {
+								"required": ["value"]
+							}
+						}
+					},
+					"else": {
+						"required": ["callback"],
+						"properties": {
+							"data": {
+								"not": { "required": ["value"] }
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"properties": {
+				"action": { "const": "config.copy_defaults" },
+				"data": {
+					"type": "object",
+					"properties": {
+						"fiber_uri": { "type": "string" },
+						"flow_id": {
+							"type": "string",
+							"$comment": "Automatically derived from 'fiber_uri'"
+						}
+					},
+					"required": ["fiber_uri"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["data"]
+		},
+		{
+			"properties": {
+				"action": {
+					"enum": ["config.save", "config.load"]
+				},
+				"data": {
+					"type": "object",
+					"properties": {
+						"fiber_uri": { "type": "string" },
+						"file_uri": { "type": "string" }
+					},
+					"required": ["fiber_uri", "file_uri"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["data"]
+		},
+		{
+			"properties": {
+				"action": {
+					"regex": "^ui\\.(main|debug|config(?:\\.(?:levels|local|global|behavior|log_viewer))?)$"
+				},
+				"data": {
+					"type": "object",
+					"properties": {
+						"fiber_uri": { "type": "string" }
+					}
+				}
+			}
+		}
+	]
+}
