@@ -5,8 +5,8 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"format": "prettier --write \"src/**/*.{html,scss,ts}\" build.mjs package.json .prettierrc",
-		"format:check": "prettier --check \"src/**/*.{html,scss,ts}\" build.mjs package.json .prettierrc",
+		"format": "prettier --write \"src/**/*.{html,scss,ts}\" build.mjs package.json ../.prettierrc",
+		"format:check": "prettier --check \"src/**/*.{html,scss,ts}\" build.mjs package.json ../.prettierrc",
 		"typecheck": "tsc --noEmit",
 		"build": "npm run format && npm run typecheck && node build.mjs",
 		"watch": "node --watch build.mjs"
