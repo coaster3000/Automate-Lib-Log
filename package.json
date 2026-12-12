@@ -1,0 +1,26 @@
+{
+	"name": "automate-lib-log",
+	"version": "1.0.0",
+	"description": "An automate flow that provides an alternative way to write logs for a flow compared to the default log block.",
+	"private": true,
+	"type": "module",
+	"keywords": [
+		"Automate",
+		"Library"
+	],
+	"homepage": "https://github.com/coaster3000/Automate-Lib-Log#readme",
+	"bugs": {
+		"url": "https://github.com/coaster3000/Automate-Lib-Log/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/coaster3000/Automate-Lib-Log.git"
+	},
+	"license": "Apache-2.0",
+	"author": "Christopher Krier",
+	"scripts": {
+    "postinstall": "npm --prefix LogViewer install",
+    "build": "node build.mjs",
+    "watch": "node --watch build.mjs"
+  }
+}
