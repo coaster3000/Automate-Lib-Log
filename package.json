@@ -19,8 +19,8 @@
 	"license": "Apache-2.0",
 	"author": "Christopher Krier",
 	"scripts": {
-    "postinstall": "npm --prefix LogViewer install",
-    "build": "node build.mjs",
-    "watch": "node --watch build.mjs"
-  }
+		"postinstall": "npm --prefix LogViewer install",
+		"build": "node build.mjs",
+		"watch": "node --watch build.mjs"
+	}
 }
