@@ -20,6 +20,7 @@
 	"author": "Christopher Krier",
 	"scripts": {
 		"postinstall": "npm --prefix LogViewer install",
+		"docs": "node flow-to-md.mjs Flow.flow Flow.md",
 		"build": "node build.mjs",
 		"watch": "node --watch build.mjs"
 	}
